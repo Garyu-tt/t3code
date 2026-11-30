@@ -6977,11 +6977,32 @@ describe("CodexAdapterV2 post-settle continuation", () => {
   ) => {
     const nativeThreadId = `native-${scenario}-thread`;
     const nativeTurnId = `native-${scenario}-turn`;
-    const prompt = "Reply with the requested recovery marker.";
+    const prompt = successfulOutputSubmission
+      ? "Submit the requested structured result."
+      : "Reply with the requested recovery marker.";
     return makeCodexReplayTranscript({
       scenario,
       entries: [
-        ...codexReplayPreamble({ nativeThreadId, nativeTurnId, prompt }),
+        ...codexReplayPreamble({
+          nativeThreadId,
+          nativeTurnId,
+          prompt,
+          ...(successfulOutputSubmission
+            ? {
+                turnPolicy: {
+                  approvalPolicy: {
+                    granular: {
+                      mcp_elicitations: true,
+                      request_permissions: false,
+                      rules: false,
+                      sandbox_approval: false,
+                      skill_approval: false,
+                    },
+                  },
+                },
+              }
+            : {}),
+        }),
         ...(successfulOutputSubmission
           ? [
               {
