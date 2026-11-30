@@ -7017,7 +7017,6 @@ describe("CodexAdapterV2 post-settle continuation", () => {
                       namespace: "t3-code",
                       tool: "t3_submit_output",
                       status: "completed",
-                      success: true,
                       arguments: { json: "{}" },
                       contentItems: [{ type: "inputText", text: '{"runId":"run-test"}' }],
                     },

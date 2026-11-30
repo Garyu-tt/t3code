@@ -6136,7 +6136,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                 payload.item.namespace === "t3-code" &&
                 payload.item.tool === "t3_submit_output" &&
                 payload.item.status === "completed" &&
-                payload.item.success === true
+                payload.item.success !== false
               ) {
                 context.successfulOutputSubmission = true;
               }
