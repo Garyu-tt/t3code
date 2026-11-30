@@ -2,7 +2,12 @@ import { assert, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
 
-import { checkOutput, outputRequestProblem, rejectionText } from "./runOutput.ts";
+import {
+  checkOutput,
+  outputInstructions,
+  outputRequestProblem,
+  rejectionText,
+} from "./runOutput.ts";
 
 const open = { type: "object", properties: { verdict: { type: "string" } }, required: ["verdict"] };
 const closed = { ...open, additionalProperties: false };
@@ -34,4 +39,13 @@ it("a command its provider runs itself cannot be asked for a result", () => {
     assert.include(outputRequestProblem(open, { text }) ?? "", "command");
   }
   assert.isNull(outputRequestProblem(open, { text: "Review the changes" }));
+});
+
+it("asks structured-output agents to provide a human-readable final response after submitting", () => {
+  const instructions = outputInstructions(open);
+  assert.include(
+    instructions,
+    "After the submission succeeds, write a short human-readable final message",
+  );
+  assert.include(instructions, "Never end this turn with an empty final answer.");
 });
