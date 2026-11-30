@@ -47,12 +47,22 @@ export const outputRequestProblem = (
     : outputSchemaProblem(schema);
 
 /** Appended to the turn's prompt: the agent learns the shape and how to hand the result back. */
+export const structuredOutputFinalAnswer = (input: {
+  readonly text: string;
+  readonly outputSchemaConfigured: boolean;
+  readonly submissionSucceeded: boolean;
+}): string =>
+  input.text.trim().length === 0 && input.outputSchemaConfigured && input.submissionSucceeded
+    ? "Structured output submitted successfully."
+    : input.text;
+
 export const outputInstructions = (schema: OutputSchema): string =>
   [
     "A program reads the result of this turn, not a person.",
     "When the work is done, call the `t3_submit_output` tool once with `json` set to JSON text matching this JSON Schema:",
     JSON.stringify(schema),
     "If you could not finish, still submit, with the fields that say so. A rejected submission names what did not fit: correct it and submit again.",
+    "After the submission succeeds, write a short human-readable final message stating the outcome. Do not repeat the JSON. Never end this turn with an empty final answer.",
   ].join("\n");
 
 /** Why a submission was turned down. What did not fit is in `cause`, never in the problem. */

@@ -675,6 +675,7 @@ function makeCodexTestTurnInput(input: {
   readonly now: DateTime.Utc;
   readonly attemptId: RunAttemptId;
   readonly text: string;
+  readonly outputSchema?: ProviderAdapter.ProviderAdapterV2TurnInput["outputSchema"];
 }): ProviderAdapter.ProviderAdapterV2TurnInput {
   return {
     appThread: makeCodexTestAppThread(input),
@@ -694,6 +695,7 @@ function makeCodexTestTurnInput(input: {
     },
     modelSelection: CODEX_TEST_MODEL_SELECTION,
     runtimePolicy: CODEX_TEST_RUNTIME_POLICY,
+    ...(input.outputSchema === undefined ? {} : { outputSchema: input.outputSchema }),
   };
 }
 
@@ -6971,14 +6973,61 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       readonly streamed?: boolean;
       readonly completionDelayMs?: number;
     }>,
+    successfulOutputSubmission = false,
   ) => {
     const nativeThreadId = `native-${scenario}-thread`;
     const nativeTurnId = `native-${scenario}-turn`;
-    const prompt = "Reply with the requested recovery marker.";
+    const prompt = successfulOutputSubmission
+      ? "Submit the requested structured result."
+      : "Reply with the requested recovery marker.";
     return makeCodexReplayTranscript({
       scenario,
       entries: [
-        ...codexReplayPreamble({ nativeThreadId, nativeTurnId, prompt }),
+        ...codexReplayPreamble({
+          nativeThreadId,
+          nativeTurnId,
+          prompt,
+          ...(successfulOutputSubmission
+            ? {
+                turnPolicy: {
+                  approvalPolicy: {
+                    granular: {
+                      mcp_elicitations: true,
+                      request_permissions: false,
+                      rules: false,
+                      sandbox_approval: false,
+                      skill_approval: false,
+                    },
+                  },
+                },
+              }
+            : {}),
+        }),
+        ...(successfulOutputSubmission
+          ? [
+              {
+                type: "emit_inbound" as const,
+                label: "item/completed/t3-submit-output",
+                frame: {
+                  method: "item/completed",
+                  params: {
+                    item: {
+                      type: "dynamicToolCall",
+                      id: "t3-submit-output",
+                      namespace: "t3-code",
+                      tool: "t3_submit_output",
+                      status: "completed",
+                      arguments: { json: "{}" },
+                      contentItems: [{ type: "inputText", text: '{"runId":"run-test"}' }],
+                    },
+                    threadId: nativeThreadId,
+                    turnId: nativeTurnId,
+                    completedAtMs: 1782622440000,
+                  },
+                },
+              },
+            ]
+          : []),
         ...answers.flatMap(
           (answer, index): ReadonlyArray<CodexReplay.CodexAppServerReplayEntry> => {
             const phase = answer.omitPhase
@@ -7060,6 +7109,44 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       ],
     });
   };
+
+  it.effect(
+    "supplies a non-empty final answer after a successful structured-output submission",
+    () =>
+      Effect.gen(function* () {
+        const transcript = finalAnswerTranscript(
+          "codex-empty-structured-final",
+          [{ id: "final", text: "", phase: "final_answer" }],
+          true,
+        );
+        const harness = yield* makeCodexReplayHarness(transcript);
+        const now = yield* DateTime.now;
+        yield* harness.runtime.startTurn(
+          makeCodexTestTurnInput({
+            threadId: harness.threadId,
+            providerThread: harness.providerThread,
+            now,
+            attemptId: RunAttemptId.make("attempt-codex-empty-structured-final"),
+            text: "Submit the requested structured result.",
+            outputSchema: { type: "object" },
+          }),
+        );
+        yield* harness.awaitTerminal(1);
+        assert.deepEqual(
+          assistantMessages(harness.events).map((event) => event.message.text),
+          ["Structured output submitted successfully."],
+        );
+      }).pipe(
+        Effect.provide(
+          Layer.mergeAll(
+            IdAllocator.layer,
+            McpProviderSessions.layer,
+            NodeServices.layer,
+            NodeCrypto.layer,
+          ),
+        ),
+      ),
+  );
 
   it.effect.each([false, true])(
     "preserves a final answer that repeats a preceding partial answer (streamed: %s)",

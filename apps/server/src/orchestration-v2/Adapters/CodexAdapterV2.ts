@@ -174,6 +174,7 @@ import {
 } from "@t3tools/provider-core/server/subagentProjection";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+import { structuredOutputFinalAnswer } from "../runOutput.ts";
 import { buildWorkspaceInstructions } from "@t3tools/provider-core/server/runtimeInstructions";
 
 const CODEX_PROVIDER = ProviderDriverKind.make("codex");
@@ -1447,6 +1448,7 @@ function failureResetAt(
 interface ActiveCodexTurnContext {
   promptPending?: boolean;
   hookStopReason?: string;
+  successfulOutputSubmission?: boolean;
   appliedServiceTier?: string;
   capacityRetryAttempt?: number;
   capacityRetryPending?: Deferred.Deferred<ActiveCodexTurnContext | undefined>;
@@ -6129,6 +6131,15 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             }
 
             if (payload.item.type === "mcpToolCall" || payload.item.type === "dynamicToolCall") {
+              if (
+                payload.item.type === "dynamicToolCall" &&
+                payload.item.namespace === "t3-code" &&
+                payload.item.tool === "t3_submit_output" &&
+                payload.item.status === "completed" &&
+                payload.item.success !== false
+              ) {
+                context.successfulOutputSubmission = true;
+              }
               yield* clearRunningDynamicTool(payload.turnId, payload.item.id);
               const appResourceUri = codexMcpAppResourceUri(payload.item);
               if (appResourceUri !== undefined && payload.item.type === "mcpToolCall") {
@@ -6324,10 +6335,17 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             const completedTextsBefore =
               (yield* Ref.get(completedFinalAnswerTextsByTurn)).get(payload.turnId) ??
               new Set<string>();
+            const finalText = finalAnswer
+              ? structuredOutputFinalAnswer({
+                  text: payload.item.text,
+                  outputSchemaConfigured: context.input.outputSchema !== undefined,
+                  submissionSucceeded: context.successfulOutputSubmission === true,
+                })
+              : payload.item.text;
             const text = yield* agentMessageDeltas.complete({
               turnId: payload.turnId,
               itemId: payload.item.id,
-              finalText: payload.item.text,
+              finalText,
             });
             yield* Ref.update(finalAnswerItemIdsByTurn, (current) => {
               const itemIds = current.get(payload.turnId);
