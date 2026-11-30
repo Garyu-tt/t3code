@@ -47,6 +47,15 @@ export const outputRequestProblem = (
     : outputSchemaProblem(schema);
 
 /** Appended to the turn's prompt: the agent learns the shape and how to hand the result back. */
+export const structuredOutputFinalAnswer = (input: {
+  readonly text: string;
+  readonly outputSchemaConfigured: boolean;
+  readonly submissionSucceeded: boolean;
+}): string =>
+  input.text.trim().length === 0 && input.outputSchemaConfigured && input.submissionSucceeded
+    ? "Structured output submitted successfully."
+    : input.text;
+
 export const outputInstructions = (schema: OutputSchema): string =>
   [
     "A program reads the result of this turn, not a person.",

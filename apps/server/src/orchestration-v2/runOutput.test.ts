@@ -7,6 +7,7 @@ import {
   outputInstructions,
   outputRequestProblem,
   rejectionText,
+  structuredOutputFinalAnswer,
 } from "./runOutput.ts";
 
 const open = { type: "object", properties: { verdict: { type: "string" } }, required: ["verdict"] };
@@ -39,6 +40,33 @@ it("a command its provider runs itself cannot be asked for a result", () => {
     assert.include(outputRequestProblem(open, { text }) ?? "", "command");
   }
   assert.isNull(outputRequestProblem(open, { text: "Review the changes" }));
+});
+
+it("fills an empty final answer only after successful structured-output submission", () => {
+  assert.equal(
+    structuredOutputFinalAnswer({
+      text: "",
+      outputSchemaConfigured: true,
+      submissionSucceeded: true,
+    }),
+    "Structured output submitted successfully.",
+  );
+  assert.equal(
+    structuredOutputFinalAnswer({
+      text: "",
+      outputSchemaConfigured: true,
+      submissionSucceeded: false,
+    }),
+    "",
+  );
+  assert.equal(
+    structuredOutputFinalAnswer({
+      text: "Completed with details.",
+      outputSchemaConfigured: true,
+      submissionSucceeded: true,
+    }),
+    "Completed with details.",
+  );
 });
 
 it("asks structured-output agents to provide a human-readable final response after submitting", () => {
